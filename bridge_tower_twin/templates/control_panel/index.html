@@ -1,0 +1,438 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}控制台 - 桥塔节段温度场数字孪生平台{% endblock %}
+
+{% block extra_css %}
+<link href="{% static 'css/dashboard.css' %}" rel="stylesheet">
+<style>
+    .dashboard-card {
+        border-radius: 8px;
+        transition: transform 0.3s, box-shadow 0.3s;
+    }
+
+    .dashboard-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 10px 20px rgba(0, 0, 0, 0.1);
+    }
+
+    .dashboard-icon {
+        font-size: 2rem;
+        margin-bottom: 15px;
+    }
+
+    .dashboard-value {
+        font-size: 2rem;
+        font-weight: bold;
+    }
+
+    .dashboard-label {
+        color: #6c757d;
+        font-size: 0.9rem;
+    }
+
+    .unit-label {
+        font-size: 1rem;
+        color: #6c757d;
+    }
+
+    .chart-container {
+        position: relative;
+        height: 300px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid p-4">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0"><i class="bi bi-sliders"></i> 系统控制台</h4>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <!-- 温度统计卡片 -->
+        <div class="col-md-3">
+            <div class="card dashboard-card text-center">
+                <div class="card-body">
+                    <div class="dashboard-icon text-danger">
+                        <i class="bi bi-thermometer-high"></i>
+                    </div>
+                    <div class="dashboard-value" id="avg-temperature">27.8</div>
+                    <div class="unit-label">°C</div>
+                    <div class="dashboard-label">平均温度</div>
+                </div>
+                <div class="card-footer bg-light">
+                    <small class="text-muted">过去24小时</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- 风速统计卡片 -->
+        <div class="col-md-3">
+            <div class="card dashboard-card text-center">
+                <div class="card-body">
+                    <div class="dashboard-icon text-info">
+                        <i class="bi bi-wind"></i>
+                    </div>
+                    <div class="dashboard-value" id="avg-wind-speed">4.2</div>
+                    <div class="unit-label">m/s</div>
+                    <div class="dashboard-label">平均风速</div>
+                </div>
+                <div class="card-footer bg-light">
+                    <small class="text-muted">过去24小时</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- 温差统计卡片 -->
+        <div class="col-md-3">
+            <div class="card dashboard-card text-center">
+                <div class="card-body">
+                    <div class="dashboard-icon text-warning">
+                        <i class="bi bi-arrow-down-up"></i>
+                    </div>
+                    <div class="dashboard-value" id="temp-difference">9.6</div>
+                    <div class="unit-label">°C</div>
+                    <div class="dashboard-label">最大温差</div>
+                </div>
+                <div class="card-footer bg-light">
+                    <small class="text-muted">过去24小时</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- 传感器统计卡片 -->
+        <div class="col-md-3">
+            <div class="card dashboard-card text-center">
+                <div class="card-body">
+                    <div class="dashboard-icon text-success">
+                        <i class="bi bi-wifi"></i>
+                    </div>
+                    <div class="dashboard-value" id="sensor-online-count">147</div>
+                    <div class="unit-label">/ 150</div>
+                    <div class="dashboard-label">传感器在线</div>
+                </div>
+                <div class="card-footer bg-light">
+                    <small class="text-muted">当前状态</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-graph-up"></i> 温度趋势分析</h5>
+                    <div class="btn-group">
+                        <button class="btn btn-sm btn-outline-secondary active" data-period="day">日</button>
+                        <button class="btn btn-sm btn-outline-secondary" data-period="week">周</button>
+                        <button class="btn btn-sm btn-outline-secondary" data-period="month">月</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container">
+                        <canvas id="temperature-trend-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="bi bi-calendar3"></i> 数据查询</h5>
+                </div>
+                <div class="card-body">
+                    <form>
+                        <div class="mb-3">
+                            <label for="start-date" class="form-label">开始日期</label>
+                            <input type="datetime-local" class="form-control" id="start-date">
+                        </div>
+                        <div class="mb-3">
+                            <label for="end-date" class="form-label">结束日期</label>
+                            <input type="datetime-local" class="form-control" id="end-date">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">数据类型</label>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="temperature" id="check-temperature" checked>
+                                <label class="form-check-label" for="check-temperature">
+                                    温度数据
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="wind" id="check-wind" checked>
+                                <label class="form-check-label" for="check-wind">
+                                    风速数据
+                                </label>
+                            </div>
+                        </div>
+                        <div class="d-grid gap-2">
+                            <button type="button" class="btn btn-primary" id="btn-query">查询数据</button>
+                            <button type="button" class="btn btn-outline-secondary" id="btn-export">导出CSV</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-table"></i> 最近数据记录</h5>
+                    <button class="btn btn-sm btn-outline-primary" id="refresh-data">
+                        <i class="bi bi-arrow-clockwise"></i> 刷新
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped">
+                            <thead>
+                            <tr>
+                                <th>时间戳</th>
+                                <th>最高温度</th>
+                                <th>最低温度</th>
+                                <th>平均温度</th>
+                                <th>风速</th>
+                                <th>在线传感器</th>
+                                <th>操作</th>
+                            </tr>
+                            </thead>
+                            <tbody id="data-records">
+                            <!-- 数据记录将在这里动态加载 -->
+                            <tr>
+                                <td>2025-03-24 16:30:00</td>
+                                <td>35.2 °C</td>
+                                <td>21.5 °C</td>
+                                <td>28.3 °C</td>
+                                <td>3.8 m/s</td>
+                                <td>147/150</td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-info">详情</button>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>2025-03-24 16:00:00</td>
+                                <td>34.8 °C</td>
+                                <td>22.1 °C</td>
+                                <td>27.9 °C</td>
+                                <td>4.2 m/s</td>
+                                <td>148/150</td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-info">详情</button>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>2025-03-24 15:30:00</td>
+                                <td>33.9 °C</td>
+                                <td>21.8 °C</td>
+                                <td>27.5 °C</td>
+                                <td>5.1 m/s</td>
+                                <td>149/150</td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-info">详情</button>
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <nav>
+                        <ul class="pagination justify-content-center">
+                            <li class="page-item disabled">
+                                <a class="page-link" href="#" tabindex="-1">上一页</a>
+                            </li>
+                            <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                            <li class="page-item"><a class="page-link" href="#">2</a></li>
+                            <li class="page-item"><a class="page-link" href="#">3</a></li>
+                            <li class="page-item">
+                                <a class="page-link" href="#">下一页</a>
+                            </li>
+                        </ul>
+                    </nav>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // 初始化温度趋势图表
+    function initTemperatureTrendChart() {
+        const ctx = document.getElementById('temperature-trend-chart').getContext('2d');
+
+        // 生成模拟数据
+        const hours = Array.from({length: 24}, (_, i) => `${i}:00`);
+        const maxTemps = Array.from({length: 24}, () => 25 + Math.random() * 10);
+        const minTemps = Array.from({length: 24}, () => 20 + Math.random() * 5);
+        const avgTemps = maxTemps.map((max, i) => (max + minTemps[i]) / 2);
+
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: hours,
+                datasets: [
+                    {
+                        label: '最高温度',
+                        data: maxTemps,
+                        borderColor: 'rgba(255, 99, 132, 1)',
+                        backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    },
+                    {
+                        label: '平均温度',
+                        data: avgTemps,
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        backgroundColor: 'rgba(54, 162, 235, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    },
+                    {
+                        label: '最低温度',
+                        data: minTemps,
+                        borderColor: 'rgba(75, 192, 192, 1)',
+                        backgroundColor: 'rgba(75, 192, 192, 0.1)',
+                        tension: 0.4,
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        min: 15,
+                        max: 40,
+                        title: {
+                            display: true,
+                            text: '温度 (°C)'
+                        }
+                    },
+                    x: {
+                        title: {
+                            display: true,
+                            text: '时间'
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top'
+                    },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            }
+        });
+
+        // 切换时间段按钮事件
+        document.querySelectorAll('[data-period]').forEach(button => {
+            button.addEventListener('click', function () {
+                // 移除其他按钮的active类
+                document.querySelectorAll('[data-period]').forEach(btn => {
+                    btn.classList.remove('active');
+                });
+
+                // 给当前按钮添加active类
+                this.classList.add('active');
+
+                // 根据选择的时间段更新图表
+                updateChart(this.dataset.period);
+            });
+        });
+
+        // 更新图表数据
+        function updateChart(period) {
+            let labels, dataPoints;
+
+            switch (period) {
+                case 'day':
+                    labels = Array.from({length: 24}, (_, i) => `${i}:00`);
+                    dataPoints = 24;
+                    break;
+                case 'week':
+                    labels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+                    dataPoints = 7;
+                    break;
+                case 'month':
+                    labels = Array.from({length: 30}, (_, i) => `${i + 1}日`);
+                    dataPoints = 30;
+                    break;
+                default:
+                    labels = Array.from({length: 24}, (_, i) => `${i}:00`);
+                    dataPoints = 24;
+            }
+
+            chart.data.labels = labels;
+            chart.data.datasets[0].data = Array.from({length: dataPoints}, () => 25 + Math.random() * 10);
+            chart.data.datasets[2].data = Array.from({length: dataPoints}, () => 20 + Math.random() * 5);
+            chart.data.datasets[1].data = chart.data.datasets[0].data.map((max, i) =>
+                (max + chart.data.datasets[2].data[i]) / 2
+            );
+
+            chart.update();
+        }
+    }
+
+    // 页面加载时初始化
+    document.addEventListener('DOMContentLoaded', function () {
+        // 初始化温度趋势图表
+        initTemperatureTrendChart();
+
+        // 设置初始日期
+        const now = new Date();
+        const yesterday = new Date(now);
+        yesterday.setDate(yesterday.getDate() - 1);
+
+        document.getElementById('start-date').value = yesterday.toISOString().slice(0, 16);
+        document.getElementById('end-date').value = now.toISOString().slice(0, 16);
+
+        // 查询按钮事件
+        document.getElementById('btn-query').addEventListener('click', function () {
+            alert('查询功能待实现');
+            // 实际项目中，这里会发送AJAX请求获取数据
+        });
+
+        // 导出按钮事件
+        document.getElementById('btn-export').addEventListener('click', function () {
+            const startDate = document.getElementById('start-date').value;
+            const endDate = document.getElementById('end-date').value;
+
+            if (!startDate || !endDate) {
+                alert('请选择开始和结束日期');
+                return;
+            }
+
+            // 生成导出URL并跳转
+            const url = `/control/api/export_temperature_data/?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`;
+            window.location.href = url;
+        });
+
+        // 刷新数据按钮事件
+        document.getElementById('refresh-data').addEventListener('click', function () {
+            this.querySelector('i').classList.add('rotate-animation');
+            setTimeout(() => {
+                this.querySelector('i').classList.remove('rotate-animation');
+                alert('数据已刷新');
+            }, 1000);
+        });
+    });
+</script>
+{% endblock %}

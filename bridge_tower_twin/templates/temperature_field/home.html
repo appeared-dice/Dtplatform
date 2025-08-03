@@ -1,0 +1,778 @@
+{% extends 'base.html' %}
+
+{% block title %}桥塔节段温度场数字孪生平台{% endblock %}
+
+{% block extra_css %}
+    <style>
+        #temperature-field-3d {
+            background-color: #f5f5f5;
+            border-radius: 6px;
+        }
+
+        .sensor-data-display {
+            background-color: rgba(255, 255, 255, 0.9);
+            border-radius: 4px;
+            padding: 5px 10px;
+            position: absolute;
+            display: none;
+            pointer-events: none;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+        }
+
+        .data-label {
+            font-size: 0.85rem;
+            margin-right: 8px;
+            color: #666;
+        }
+
+        .data-value {
+            font-weight: bold;
+            color: #333;
+        }
+
+        .sensor-dot {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #ff4757;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 100%;
+            width: 100%;
+        }
+
+        .realtime-label {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background-color: #28a745;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 0.75rem;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+
+        .status-online {
+            background-color: #28a745;
+        }
+
+        .status-offline {
+            background-color: #dc3545;
+        }
+
+        .model-controls {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            z-index: 10;
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <div class="container-fluid p-3">
+        <div class="row mb-3">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                        <h4 class="mb-0">
+                            <i class="bi bi-building"></i> 桥塔节段温度场
+                        </h4>
+                        <div class="status-box d-flex align-items-center">
+                            <span class="status-indicator status-online" id="model-status"></span>
+                            <span id="model-status-text">模型已连接</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- 3D温度场模型区域 -->
+            <div class="col-md-8">
+                <div class="card mb-3">
+                    <div class="card-body p-2" style="position: relative; height: 600px;">
+                        <div id="temperature-field-3d" style="width: 100%; height: 100%;"></div>
+                        <div id="sensor-data-tooltip" class="sensor-data-display"></div>
+                        <div class="model-controls">
+                            <div class="btn-group">
+                                <button class="btn btn-sm btn-outline-secondary" id="rotate-left">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" id="rotate-right">
+                                    <i class="bi bi-arrow-clockwise"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" id="zoom-in">
+                                    <i class="bi bi-zoom-in"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" id="zoom-out">
+                                    <i class="bi bi-zoom-out"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-secondary" id="reset-view">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-footer d-flex justify-content-between">
+                        <div>
+                            <span class="badge bg-info">传感器点: 150个</span>
+                            <span class="badge bg-success ms-2">温度场总节点: 13626个</span>
+                        </div>
+                        <div>
+                            <span class="badge bg-warning text-dark">实时更新间隔: <span id="update-interval">30</span>秒</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 监测信息区域 -->
+            <div class="col-md-4">
+                <!-- 风速监测图表 -->
+                <div class="card mb-3">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0"><i class="bi bi-wind"></i> 风速监测信息</h5>
+                    </div>
+                    <div class="card-body" style="height: 280px; position: relative;">
+                        <div class="chart-container">
+                            <canvas id="wind-speed-chart"></canvas>
+                        </div>
+                        <div class="realtime-label">
+                            <i class="bi bi-broadcast"></i> 实时数据
+                        </div>
+                    </div>
+                    <div class="card-footer d-flex justify-content-between align-items-center">
+                        <div>当前风速: <span id="current-wind-speed" class="fw-bold">0.0</span> m/s</div>
+                        <div>
+                            <span class="status-indicator status-online" id="wind-sensor-status"></span>
+                            <span id="wind-sensor-status-text">传感器在线</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 温度监测图表 -->
+                <div class="card mb-3">
+                    <div class="card-header bg-danger text-white">
+                        <h5 class="mb-0"><i class="bi bi-thermometer-half"></i> 温度监测信息</h5>
+                    </div>
+                    <div class="card-body" style="height: 280px; position: relative;">
+                        <div class="chart-container">
+                            <canvas id="temperature-chart"></canvas>
+                        </div>
+                        <div class="realtime-label">
+                            <i class="bi bi-broadcast"></i> 实时数据
+                        </div>
+                    </div>
+                    <div class="card-footer">
+                        <div class="row">
+                            <div class="col-6">
+                                <small>最高温度: <span id="max-temp" class="fw-bold">35.2</span> °C</small>
+                            </div>
+                            <div class="col-6">
+                                <small>最低温度: <span id="min-temp" class="fw-bold">21.5</span> °C</small>
+                            </div>
+                            <div class="col-12 mt-2">
+                                <small>传感器在线率: <span id="sensor-online-rate" class="fw-bold">98%</span> (147/150)</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
+
+{% block extra_js %}
+    <script src="https://cdn.jsdelivr.net/npm/three@0.139.2/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.139.2/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.139.2/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.139.2/examples/js/loaders/OBJLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.139.2/examples/js/loaders/MTLLoader.js"></script>
+    <script>
+        // 初始化3D场景
+        let scene, camera, renderer, controls;
+        let model;
+
+        // 图表相关变量
+        let windSpeedChart;
+        let temperatureChart;
+
+        // 模拟数据
+        let simulatedData = {
+            windSpeed: Array.from({length: 30}, () => Math.random() * 8),
+            temperature: {
+                min: Array.from({length: 30}, () => 20 + Math.random() * 5),
+                max: Array.from({length: 30}, () => 30 + Math.random() * 5),
+                avg: Array.from({length: 30}, () => 25 + Math.random() * 5)
+            },
+            timestamps: Array.from({length: 30}, (_, i) => {
+                const date = new Date();
+                date.setMinutes(date.getMinutes() - (29 - i));
+                return date.toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
+            })
+        };
+
+        // 初始化场景
+        function init3D() {
+            // 创建场景
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x2a3b4c);
+
+            // 创建相机
+            camera = new THREE.PerspectiveCamera(
+                75,
+                document.getElementById('temperature-field-3d').offsetWidth /
+                document.getElementById('temperature-field-3d').offsetHeight,
+                0.1,
+                1000
+            );
+            camera.position.z = 7.5;
+            camera.position.y = 7.5;
+            camera.position.x = 7.5;
+
+            // 创建渲染器
+            renderer = new THREE.WebGLRenderer({antialias: true});
+            renderer.setSize(
+                document.getElementById('temperature-field-3d').offsetWidth,
+                document.getElementById('temperature-field-3d').offsetHeight
+            );
+            // 在创建渲染器后添加
+            renderer.physicallyCorrectLights = true;
+            renderer.outputEncoding = THREE.sRGBEncoding;  // 添加这行
+            document.getElementById('temperature-field-3d').appendChild(renderer.domElement);
+
+            // 添加轨道控制
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            // 添加更强的环境光
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+
+            // 添加方向光 - 从正面照射
+            const directionalLight1 = new THREE.DirectionalLight(0xffffff, 1.0);
+            directionalLight1.position.set(0, 20, 20);
+            scene.add(directionalLight1);
+
+            // 添加第二个方向光 - 从侧面照射
+            const directionalLight2 = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight2.position.set(20, 20, 0);
+            scene.add(directionalLight2);
+
+            // 添加第三个方向光 - 从后方照射，形成轮廓
+            const directionalLight3 = new THREE.DirectionalLight(0xffffff, 0.5);
+            directionalLight3.position.set(-10, 10, -10);
+            scene.add(directionalLight3);
+
+            // 添加地面网格
+            const gridHelper = new THREE.GridHelper(50, 50, 0x555555, 0x333333);
+            scene.add(gridHelper);
+
+            // 创建坐标轴辅助器 - 显示三个坐标轴：X(红色)、Y(绿色)、Z(蓝色)
+            const axesHelper = new THREE.AxesHelper(20); // 20是轴的长度
+            scene.add(axesHelper);
+
+            // 加载模型
+            {#loadModel();#}
+            {#loadObjModel();#}
+
+            // 动画循环
+            function animate() {
+                requestAnimationFrame(animate);
+                controls.update();
+                renderer.render(scene, camera);
+            }
+
+            animate();
+
+            // 添加窗口大小改变监听
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function onWindowResize() {
+            camera.aspect = document.getElementById('temperature-field-3d').offsetWidth /
+                document.getElementById('temperature-field-3d').offsetHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(
+                document.getElementById('temperature-field-3d').offsetWidth,
+                document.getElementById('temperature-field-3d').offsetHeight
+            );
+        }
+
+        // 直接从原始数据创建模型和温度场
+        function createTemperaturePointCloud(nodes, temperatureData, minTemp, maxTemp) {
+            // 创建点云几何体
+            const geometry = new THREE.BufferGeometry();
+            const positions = [];
+            const colors = [];
+
+            // 遍历所有节点
+            for (const [nodeId, position] of Object.entries(nodes)) {
+                // 添加位置
+                positions.push(position[0], position[1], position[2]);
+
+                // 获取温度并计算颜色
+                const temperature = temperatureData[nodeId];
+                const color = getColorForTemperature(temperature, minTemp, maxTemp);
+
+                // 添加颜色
+                colors.push(color.r, color.g, color.b);
+            }
+
+            // 设置几何体属性
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+
+            // 创建点云材质
+            const material = new THREE.PointsMaterial({
+                size: 0.1,
+                vertexColors: true,
+                sizeAttenuation: true
+            });
+
+            // 创建点云对象
+            const pointCloud = new THREE.Points(geometry, material);
+
+            return pointCloud;
+        }
+
+        // 将温度值映射为颜色
+        function getColorForTemperature(temp, minTemp, maxTemp) {
+            // 将温度归一化到0-1范围
+            const normalizedTemp = Math.max(0, Math.min(1, (temp - minTemp) / (maxTemp - minTemp)));
+
+            // 创建从蓝色到红色的颜色渐变（彩虹色）
+            let r, g, b;
+
+            if (normalizedTemp < 0.25) {
+                // 蓝色到青色
+                r = 0;
+                g = normalizedTemp * 4;
+                b = 1;
+            } else if (normalizedTemp < 0.5) {
+                // 青色到绿色
+                r = 0;
+                g = 1;
+                b = 1 - (normalizedTemp - 0.25) * 4;
+            } else if (normalizedTemp < 0.75) {
+                // 绿色到黄色
+                r = (normalizedTemp - 0.5) * 4;
+                g = 1;
+                b = 0;
+            } else {
+                // 黄色到红色
+                r = 1;
+                g = 1 - (normalizedTemp - 0.75) * 4;
+                b = 0;
+            }
+
+            return new THREE.Color(r, g, b);
+        }
+
+        // 加载神经网络预测的温度场数据
+        function loadTemperatureFieldData() {
+            // 获取传感器数据 - 实际应用中应从传感器获取
+            const sensorData = Array.from({length: 150}, () => 10 + Math.random() * 25);
+            const windSpeed = Math.random() * 8;
+
+            // 显示加载状态
+            document.getElementById('model-status-text').textContent = '正在加载温度场数据...';
+
+            // 例如使用fetch来获取数据
+            fetch('/api/predict_temperature_field/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCSRFToken() // 获取CSRF令牌的函数(需要另外实现)
+                },
+                body: JSON.stringify({
+                    // 传感器数据和其他必要参数
+                    'sensor_data': sensorData,
+                    'wind_speed': windSpeed
+                })
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // 显示成功状态
+                        document.getElementById('model-status').className = 'status-indicator status-online';
+                        document.getElementById('model-status-text').textContent = '温度场数据已加载';
+
+                        // 更新温度统计信息
+                        document.getElementById('min-temp').textContent = data.min_temp.toFixed(1);
+                        document.getElementById('max-temp').textContent = data.max_temp.toFixed(1);
+
+                        // 更新风速信息
+                        document.getElementById('current-wind-speed').textContent = windSpeed.toFixed(1);
+
+                        // 更新图表
+                        updateCharts(data.min_temp, data.max_temp, (data.min_temp + data.max_temp) / 2);
+
+                        // 创建点云模型
+                        const pointCloud = createTemperaturePointCloud(data.nodes, data.temperature_field, data.min_temp, data.max_temp);
+                        pointCloud.rotation.x = -Math.PI / 2;
+                        pointCloud.position.y = 0;
+                        {#pointCloud.scale.set(2.5, 2.5, 2.5)#}
+
+                        // 添加到场景中
+                        scene.add(pointCloud);
+                    } else {
+                        console.error('获取温度场数据失败:', data.error);
+                        document.getElementById('model-status').className = 'status-indicator status-offline';
+                        document.getElementById('model-status-text').textContent = '加载失败';
+                    }
+                })
+                .catch(error => {
+                    console.error('请求温度场数据出错:', error);
+                    document.getElementById('model-status').className = 'status-indicator status-offline';
+                    document.getElementById('model-status-text').textContent = '连接错误';
+                });
+        }
+
+        function loadObjModel() {
+            const objLoader = new THREE.OBJLoader();
+
+            objLoader.setPath('/static/models/');
+            objLoader.load('model.obj', function (object) {
+                    model = object;
+
+                    // 设置模型位置和比例
+                    model.position.y = 15;
+                    model.scale.set(2.5, 2.5, 2.5);
+                    model.rotation.x = Math.PI / 2;
+
+                    console.log("模型加载完成，开始分析模型数据...");
+
+                    // 分析模型顶点信息
+                    analyzeModelVertices();
+
+                    // 添加模型到场景
+                    scene.add(model);
+
+                },
+                function (xhr) {
+                    console.log((xhr.loaded / xhr.total * 100) + '% loaded');
+                },
+                function (error) {
+                    console.error('加载OBJ模型出错:', error);
+                });
+        }
+
+        // 分析模型顶点信息的函数
+        function analyzeModelVertices() {
+            if (!model) {
+                console.error('模型未加载，无法分析顶点信息');
+                return;
+            }
+
+            let totalVertices = 0;
+            let totalFaces = 0;
+            let meshCount = 0;
+
+            // 遍历模型中的所有网格
+            model.traverse(function (child) {
+                if (child instanceof THREE.Mesh) {
+                    meshCount++;
+                    const geometry = child.geometry;
+
+                    // 获取顶点数量
+                    const positionAttribute = geometry.getAttribute('position');
+                    const vertexCount = positionAttribute ? positionAttribute.count : 0;
+                    totalVertices += vertexCount;
+
+                    // 获取面数量
+                    const indexAttribute = geometry.getIndex();
+                    let faceCount = 0;
+                    if (indexAttribute) {
+                        // 如果使用索引几何体，三角形面数量为索引数量/3
+                        faceCount = indexAttribute.count / 3;
+                    } else {
+                        // 没有索引的情况下，三角形面数量为顶点数量/3
+                        faceCount = vertexCount / 3;
+                    }
+                    totalFaces += faceCount;
+
+                    console.log(`网格 #${meshCount}:`);
+                    console.log(`- 顶点数量: ${vertexCount}`);
+                    console.log(`- 面数量: ${faceCount}`);
+
+                    // 输出前10个顶点的坐标
+                    if (positionAttribute) {
+                        console.log('- 顶点坐标样本:');
+                        const sampleSize = Math.min(10, vertexCount);
+                        for (let i = 0; i < sampleSize; i++) {
+                            const index = Math.floor(i * (vertexCount / sampleSize));
+                            const x = positionAttribute.getX(index);
+                            const y = positionAttribute.getY(index);
+                            const z = positionAttribute.getZ(index);
+                            console.log(`  顶点 #${index}: (${x.toFixed(4)}, ${y.toFixed(4)}, ${z.toFixed(4)})`);
+                        }
+                    }
+
+                    // 检查边界盒
+                    geometry.computeBoundingBox();
+                    if (geometry.boundingBox) {
+                        console.log('- 边界盒:');
+                        console.log(`  最小点: (${geometry.boundingBox.min.x.toFixed(2)}, ${geometry.boundingBox.min.y.toFixed(2)}, ${geometry.boundingBox.min.z.toFixed(2)})`);
+                        console.log(`  最大点: (${geometry.boundingBox.max.x.toFixed(2)}, ${geometry.boundingBox.max.y.toFixed(2)}, ${geometry.boundingBox.max.z.toFixed(2)})`);
+                    }
+                }
+            });
+
+            console.log('\n总计:');
+            console.log(`- 网格数量: ${meshCount}`);
+            console.log(`- 顶点总数: ${totalVertices}`);
+            console.log(`- 面总数: ${totalFaces}`);
+
+            return {
+                meshCount,
+                totalVertices,
+                totalFaces
+            };
+        }
+
+        function loadModel() {
+            const loader = new THREE.GLTFLoader();
+
+            // 加载模型文件
+            loader.load('/models/XCJD31/', function (gltf) {
+                    model = gltf.scene;
+                    scene.add(model);
+
+                    // 调整模型位置和比例
+                    // 调整模型位置和缩放 - 在这里添加
+                    model.position.y = 15;
+                    model.scale.set(2.5, 2.5, 2.5);
+                    // 调整模型旋转，使X轴朝上
+                    model.rotation.x = Math.PI / 2; // 旋转90度，使X轴朝上
+
+                    // 调整模型材质，使其更显眼
+                    model.traverse(function (child) {
+                        if (child.isMesh) {
+                            // 更新法线
+                            child.geometry.computeVertexNormals();
+
+                            // 然后应用光照敏感的材质
+                            child.material = new THREE.MeshStandardMaterial({
+                                color: 0x909090,     // 混凝土灰色
+                                metalness: 0.1,       // 很低的金属感
+                                roughness: 0.8,       // 高粗糙度
+                                side: THREE.DoubleSide,
+                                flatShading: false
+                            });
+                            // 尝试最简单的材质
+
+
+                            // 添加边缘线以增强视觉效果
+                            const edges = new THREE.EdgesGeometry(child.geometry);
+                            const line = new THREE.LineSegments(
+                                edges,
+                                new THREE.LineBasicMaterial({
+                                    color: 0x000000,    // 黑色边线
+                                    linewidth: 1,        // 线宽
+                                    transparent: true,   // 透明支持
+                                    opacity: 0.5         // 半透明，不太突兀
+                                })
+                            );
+                            child.add(line);
+                        }
+                    });
+
+                    scene.add(model);
+                    // 加载温度场数据并应用到模型
+                    loadTemperatureFieldData();
+                },
+                // 加载进度回调
+                function (xhr) {
+                    console.log((xhr.loaded / xhr.total * 100) + '% loaded');
+                },
+                // 错误回调
+                function (error) {
+                    console.error('加载模型出错:', error);
+                });
+        }
+
+        // 获取CSRF令牌(用于POST请求)
+        function getCSRFToken() {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.startsWith('csrftoken=')) {
+                    return cookie.substring('csrftoken='.length, cookie.length);
+                }
+            }
+            return '';
+        }
+
+        // 初始化风速图表
+        function initWindSpeedChart() {
+            const ctx = document.getElementById('wind-speed-chart').getContext('2d');
+            windSpeedChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: simulatedData.timestamps,
+                    datasets: [{
+                        label: '风速 (m/s)',
+                        data: simulatedData.windSpeed,
+                        backgroundColor: 'rgba(54, 162, 235, 0.2)',
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        borderWidth: 2,
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 10,
+                            title: {
+                                display: true,
+                                text: '风速 (m/s)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '时间'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    }
+                }
+            });
+        }
+
+        // 初始化温度图表
+        function initTemperatureChart() {
+            const ctx = document.getElementById('temperature-chart').getContext('2d');
+            temperatureChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: simulatedData.timestamps,
+                    datasets: [
+                        {
+                            label: '最高温度',
+                            data: simulatedData.temperature.max,
+                            backgroundColor: 'rgba(255, 99, 132, 0.2)',
+                            borderColor: 'rgba(255, 99, 132, 1)',
+                            borderWidth: 2,
+                            tension: 0.4,
+                            fill: false
+                        },
+                        {
+                            label: '平均温度',
+                            data: simulatedData.temperature.avg,
+                            backgroundColor: 'rgba(255, 159, 64, 0.2)',
+                            borderColor: 'rgba(255, 159, 64, 1)',
+                            borderWidth: 2,
+                            tension: 0.4,
+                            fill: false
+                        },
+                        {
+                            label: '最低温度',
+                            data: simulatedData.temperature.min,
+                            backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                            borderColor: 'rgba(75, 192, 192, 1)',
+                            borderWidth: 2,
+                            tension: 0.4,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            min: 15,
+                            max: 40,
+                            title: {
+                                display: true,
+                                text: '温度 (°C)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: '时间'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+
+        // 更新图表数据
+        function updateCharts(minTemp, maxTemp, avgTemp) {
+            const newTime = new Date().toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
+
+            // 更新风速图表
+            const newWindSpeed = parseFloat(document.getElementById('current-wind-speed').textContent);
+            simulatedData.windSpeed.push(newWindSpeed);
+            simulatedData.windSpeed.shift();
+            simulatedData.timestamps.push(newTime);
+            simulatedData.timestamps.shift();
+
+            windSpeedChart.data.labels = simulatedData.timestamps;
+            windSpeedChart.data.datasets[0].data = simulatedData.windSpeed;
+            windSpeedChart.update();
+
+            // 更新温度图表
+            simulatedData.temperature.max.push(maxTemp);
+            simulatedData.temperature.max.shift();
+            simulatedData.temperature.min.push(minTemp);
+            simulatedData.temperature.min.shift();
+            simulatedData.temperature.avg.push(avgTemp);
+            simulatedData.temperature.avg.shift();
+
+            temperatureChart.data.labels = simulatedData.timestamps;
+            temperatureChart.data.datasets[0].data = simulatedData.temperature.max;
+            temperatureChart.data.datasets[1].data = simulatedData.temperature.avg;
+            temperatureChart.data.datasets[2].data = simulatedData.temperature.min;
+            temperatureChart.update();
+        }
+
+        // 设置定时更新
+        setInterval(function () {
+            loadTemperatureFieldData();
+        }, 30000); // 每30秒更新一次
+
+        // 页面加载时初始化
+        document.addEventListener('DOMContentLoaded', function () {
+            // 初始化3D模型
+            init3D()
+            // 初始化图表
+            initWindSpeedChart();
+            initTemperatureChart();
+            // 初始化温度场数据
+            loadTemperatureFieldData();
+        });
+    </script>
+{% endblock %}

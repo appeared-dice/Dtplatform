@@ -1,0 +1,750 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}传感器管理 - 桥塔节段温度场数字孪生平台{% endblock %}
+
+{% block extra_css %}
+<style>
+    .sensor-status-online {
+        color: #28a745;
+    }
+
+    .sensor-status-offline {
+        color: #dc3545;
+    }
+
+    .sensor-status-error {
+        color: #fd7e14;
+    }
+
+    .sensor-status-maintenance {
+        color: #6c757d;
+    }
+
+    .status-badge {
+        width: 12px;
+        height: 12px;
+        display: inline-block;
+        border-radius: 50%;
+        margin-right: 5px;
+    }
+
+    .badge-online {
+        background-color: #28a745;
+    }
+
+    .badge-offline {
+        background-color: #dc3545;
+    }
+
+    .badge-error {
+        background-color: #fd7e14;
+    }
+
+    .badge-maintenance {
+        background-color: #6c757d;
+    }
+
+    .sensor-card {
+        transition: transform 0.2s;
+    }
+
+    .sensor-card:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    }
+
+    .chart-container {
+        height: 250px;
+    }
+
+    .sensor-group-header {
+        background-color: #f8f9fa;
+        padding: 10px 15px;
+        margin-bottom: 15px;
+        border-radius: 5px;
+        border-left: 4px solid #0d6efd;
+    }
+
+    .simulator-panel {
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 20px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid p-4">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0"><i class="bi bi-thermometer-half"></i> 传感器管理</h4>
+                    <div>
+                        <button class="btn btn-sm btn-light" data-bs-toggle="modal" data-bs-target="#addSensorModal">
+                            <i class="bi bi-plus-circle"></i> 添加传感器
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 传感器状态统计 -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h5 class="card-title">总传感器数量</h5>
+                    <p class="display-4">151</p>
+                    <p class="text-muted">温度传感器: 150 | 风速传感器: 1</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h5 class="card-title">在线传感器</h5>
+                    <p class="display-4 text-success">147</p>
+                    <p class="text-muted">在线率: 97.4%</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h5 class="card-title">异常传感器</h5>
+                    <p class="display-4 text-warning">2</p>
+                    <p class="text-muted">异常率: 1.3%</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h5 class="card-title">离线传感器</h5>
+                    <p class="display-4 text-danger">2</p>
+                    <p class="text-muted">离线率: 1.3%</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- 传感器列表 -->
+        <div class="col-md-8">
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-list-ul"></i> 传感器列表</h5>
+                    <div class="input-group" style="width: 300px;">
+                        <input type="text" class="form-control" placeholder="搜索传感器...">
+                        <button class="btn btn-outline-secondary" type="button">
+                            <i class="bi bi-search"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <ul class="nav nav-tabs mb-3" id="sensorTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="all-tab" data-bs-toggle="tab" data-bs-target="#all-sensors" type="button" role="tab"
+                                    aria-controls="all-sensors" aria-selected="true">全部
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="temp-tab" data-bs-toggle="tab" data-bs-target="#temp-sensors" type="button" role="tab"
+                                    aria-controls="temp-sensors" aria-selected="false">温度传感器
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="wind-tab" data-bs-toggle="tab" data-bs-target="#wind-sensors" type="button" role="tab"
+                                    aria-controls="wind-sensors" aria-selected="false">风速传感器
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="problem-tab" data-bs-toggle="tab" data-bs-target="#problem-sensors" type="button" role="tab"
+                                    aria-controls="problem-sensors" aria-selected="false">问题传感器
+                            </button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content" id="sensorTabsContent">
+                        <div class="tab-pane fade show active" id="all-sensors" role="tabpanel" aria-labelledby="all-tab">
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead>
+                                    <tr>
+                                        <th>传感器ID</th>
+                                        <th>类型</th>
+                                        <th>位置</th>
+                                        <th>状态</th>
+                                        <th>最后读数</th>
+                                        <th>更新时间</th>
+                                        <th>操作</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    <tr>
+                                        <td>TEMP_001</td>
+                                        <td>温度</td>
+                                        <td>塔身底部</td>
+                                        <td><span class="badge-online status-badge"></span>在线</td>
+                                        <td>23.5 °C</td>
+                                        <td>2025-03-24 17:30</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#sensorDetailsModal">
+                                                <i class="bi bi-info-circle"></i>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-secondary">
+                                                <i class="bi bi-gear"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>TEMP_002</td>
+                                        <td>温度</td>
+                                        <td>塔身中部</td>
+                                        <td><span class="badge-online status-badge"></span>在线</td>
+                                        <td>24.2 °C</td>
+                                        <td>2025-03-24 17:30</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#sensorDetailsModal">
+                                                <i class="bi bi-info-circle"></i>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-secondary">
+                                                <i class="bi bi-gear"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>TEMP_003</td>
+                                        <td>温度</td>
+                                        <td>塔身顶部</td>
+                                        <td><span class="badge-error status-badge"></span>异常</td>
+                                        <td>42.8 °C</td>
+                                        <td>2025-03-24 17:30</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#sensorDetailsModal">
+                                                <i class="bi bi-info-circle"></i>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-secondary">
+                                                <i class="bi bi-gear"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>WIND_001</td>
+                                        <td>风速</td>
+                                        <td>塔顶</td>
+                                        <td><span class="badge-online status-badge"></span>在线</td>
+                                        <td>4.2 m/s</td>
+                                        <td>2025-03-24 17:30</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#sensorDetailsModal">
+                                                <i class="bi bi-info-circle"></i>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-secondary">
+                                                <i class="bi bi-gear"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <nav>
+                                <ul class="pagination justify-content-center">
+                                    <li class="page-item disabled">
+                                        <a class="page-link" href="#" tabindex="-1">上一页</a>
+                                    </li>
+                                    <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                                    <li class="page-item"><a class="page-link" href="#">2</a></li>
+                                    <li class="page-item"><a class="page-link" href="#">3</a></li>
+                                    <li class="page-item">
+                                        <a class="page-link" href="#">下一页</a>
+                                    </li>
+                                </ul>
+                            </nav>
+                        </div>
+
+                        <div class="tab-pane fade" id="temp-sensors" role="tabpanel" aria-labelledby="temp-tab">
+                            <!-- 温度传感器列表 -->
+                            <div class="sensor-group-header">
+                                <h6 class="mb-0">温度传感器 (共150个)</h6>
+                            </div>
+                            <!-- 内容与all-sensors标签页类似 -->
+                        </div>
+
+                        <div class="tab-pane fade" id="wind-sensors" role="tabpanel" aria-labelledby="wind-tab">
+                            <!-- 风速传感器列表 -->
+                            <div class="sensor-group-header">
+                                <h6 class="mb-0">风速传感器 (共1个)</h6>
+                            </div>
+                            <!-- 内容与all-sensors标签页类似 -->
+                        </div>
+
+                        <div class="tab-pane fade" id="problem-sensors" role="tabpanel" aria-labelledby="problem-tab">
+                            <!-- 问题传感器列表 -->
+                            <div class="sensor-group-header">
+                                <h6 class="mb-0">问题传感器 (共4个)</h6>
+                            </div>
+                            <!-- 内容与all-sensors标签页类似 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 传感器监控和模拟 -->
+        <div class="col-md-4">
+            <!-- 传感器数据模拟器 -->
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="bi bi-cpu"></i> 传感器数据模拟器</h5>
+                </div>
+                <div class="card-body">
+                    <div class="simulator-panel">
+                        <div class="mb-3">
+                            <label for="simulationType" class="form-label">模拟类型</label>
+                            <select class="form-select" id="simulationType">
+                                <option value="random">随机数据</option>
+                                <option value="pattern">规律性数据</option>
+                                <option value="scenario">特定场景</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="simulationInterval" class="form-label">更新间隔 (秒)</label>
+                            <input type="range" class="form-range" min="1" max="60" value="30" id="simulationInterval">
+                            <div class="d-flex justify-content-between">
+                                <small>1秒</small>
+                                <small id="intervalValue">30秒</small>
+                                <small>60秒</small>
+                            </div>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-6">
+                                <label for="tempRange" class="form-label">温度范围</label>
+                                <div class="input-group">
+                                    <input type="number" class="form-control" id="tempMin" value="20">
+                                    <span class="input-group-text">-</span>
+                                    <input type="number" class="form-control" id="tempMax" value="35">
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <label for="windRange" class="form-label">风速范围</label>
+                                <div class="input-group">
+                                    <input type="number" class="form-control" id="windMin" value="0">
+                                    <span class="input-group-text">-</span>
+                                    <input type="number" class="form-control" id="windMax" value="10">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="includeFaults">
+                            <label class="form-check-label" for="includeFaults">模拟故障状态</label>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-primary" id="startSimulation">
+                                <i class="bi bi-play-fill"></i> 开始模拟
+                            </button>
+                            <button class="btn btn-outline-secondary" id="stopSimulation" disabled>
+                                <i class="bi bi-stop-fill"></i> 停止模拟
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-info">
+                        <h6 class="alert-heading">模拟状态</h6>
+                        <p class="mb-0">当前未运行模拟</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 传感器状态监控 -->
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="bi bi-activity"></i> 传感器活动监控</h5>
+                </div>
+                <div class="card-body">
+                    <div class="chart-container mb-3">
+                        <canvas id="sensor-activity-chart"></canvas>
+                    </div>
+
+                    <div class="list-group">
+                        <div class="list-group-item list-group-item-action">
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1">TEMP_003</h6>
+                                <small class="text-danger">异常</small>
+                            </div>
+                            <p class="mb-1">读数: 42.8 °C (超出正常范围)</p>
+                            <small>2025-03-24 17:30:10</small>
+                        </div>
+                        <div class="list-group-item list-group-item-action">
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1">TEMP_024</h6>
+                                <small class="text-danger">离线</small>
+                            </div>
+                            <p class="mb-1">传感器无响应</p>
+                            <small>2025-03-24 17:15:45</small>
+                        </div>
+                        <div class="list-group-item list-group-item-action">
+                            <div class="d-flex w-100 justify-content-between">
+                                <h6 class="mb-1">TEMP_015</h6>
+                                <small class="text-warning">信号弱</small>
+                            </div>
+                            <p class="mb-1">读数: 26.3 °C (信号强度低)</p>
+                            <small>2025-03-24 17:29:55</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 传感器详情模态框 -->
+<div class="modal fade" id="sensorDetailsModal" tabindex="-1" aria-labelledby="sensorDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="sensorDetailsModalLabel">传感器详情</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <h6>基本信息</h6>
+                            <ul class="list-group">
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    传感器ID
+                                    <span>TEMP_001</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    类型
+                                    <span>温度传感器</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    位置
+                                    <span>塔身底部</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    坐标
+                                    <span>x: 2.35, y: 1.5, z: 0.8</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    状态
+                                    <span class="text-success">在线</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="mb-3">
+                            <h6>硬件信息</h6>
+                            <ul class="list-group">
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    型号
+                                    <span>DS18B20</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    精度
+                                    <span>±0.5°C</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    安装日期
+                                    <span>2024-12-10</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    电池电量
+                                    <span>87%</span>
+                                </li>
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    信号强度
+                                    <span class="text-success">良好</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <div class="chart-container mb-3">
+                            <canvas id="sensor-history-chart"></canvas>
+                        </div>
+
+                        <div class="mb-3">
+                            <h6>最近读数</h6>
+                            <table class="table table-sm">
+                                <thead>
+                                <tr>
+                                    <th>时间</th>
+                                    <th>读数</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr>
+                                    <td>2025-03-24 17:30</td>
+                                    <td>23.5 °C</td>
+                                </tr>
+                                <tr>
+                                    <td>2025-03-24 17:25</td>
+                                    <td>23.4 °C</td>
+                                </tr>
+                                <tr>
+                                    <td>2025-03-24 17:20</td>
+                                    <td>23.6 °C</td>
+                                </tr>
+                                <tr>
+                                    <td>2025-03-24 17:15</td>
+                                    <td>23.7 °C</td>
+                                </tr>
+                                <tr>
+                                    <td>2025-03-24 17:10</td>
+                                    <td>23.8 °C</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                <button type="button" class="btn btn-primary">查看完整历史</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 添加传感器模态框 -->
+<div class="modal fade" id="addSensorModal" tabindex="-1" aria-labelledby="addSensorModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addSensorModalLabel">添加新传感器</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form>
+                    <div class="mb-3">
+                        <label for="sensorType" class="form-label">传感器类型</label>
+                        <select class="form-select" id="sensorType">
+                            <option value="temperature">温度传感器</option>
+                            <option value="wind">风速传感器</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="sensorId" class="form-label">传感器ID</label>
+                        <input type="text" class="form-control" id="sensorId" placeholder="例如: TEMP_151">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="sensorLocation" class="form-label">安装位置</label>
+                        <input type="text" class="form-control" id="sensorLocation" placeholder="例如: 塔身中部">
+                    </div>
+
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label for="coordX" class="form-label">X坐标</label>
+                            <input type="number" class="form-control" id="coordX" step="0.01">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="coordY" class="form-label">Y坐标</label>
+                            <input type="number" class="form-control" id="coordY" step="0.01">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="coordZ" class="form-label">Z坐标</label>
+                            <input type="number" class="form-control" id="coordZ" step="0.01">
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="sensorModel" class="form-label">传感器型号</label>
+                        <input type="text" class="form-control" id="sensorModel">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="sensorDescription" class="form-label">描述</label>
+                        <textarea class="form-control" id="sensorDescription" rows="3"></textarea>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary">添加传感器</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // 初始化传感器活动图表
+    function initSensorActivityChart() {
+        const ctx = document.getElementById('sensor-activity-chart').getContext('2d');
+
+        // 生成模拟数据
+        const timeLabels = Array.from({length: 24}, (_, i) => `${i}:00`);
+        const activeData = Array.from({length: 24}, () => Math.floor(145 + Math.random() * 5));
+        const offlineData = Array.from({length: 24}, (_, i) => 150 - activeData[i]);
+
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: timeLabels,
+                datasets: [
+                    {
+                        label: '在线传感器',
+                        data: activeData,
+                        borderColor: 'rgba(40, 167, 69, 1)',
+                        backgroundColor: 'rgba(40, 167, 69, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    },
+                    {
+                        label: '离线传感器',
+                        data: offlineData,
+                        borderColor: 'rgba(220, 53, 69, 1)',
+                        backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 150,
+                        stacked: true
+                    },
+                    x: {
+                        grid: {
+                            display: false
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top'
+                    }
+                }
+            }
+        });
+    }
+
+    // 初始化传感器历史图表
+    function initSensorHistoryChart() {
+        const ctx = document.getElementById('sensor-history-chart').getContext('2d');
+
+        // 生成模拟数据
+        const timeLabels = Array.from({length: 24}, (_, i) => `${i}:00`);
+        const temperatureData = Array.from({length: 24}, () => 22 + Math.random() * 3);
+
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: timeLabels,
+                datasets: [
+                    {
+                        label: '温度 (°C)',
+                        data: temperatureData,
+                        borderColor: 'rgba(255, 99, 132, 1)',
+                        backgroundColor: 'rgba(255, 99, 132, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        title: {
+                            display: true,
+                            text: '温度 (°C)'
+                        }
+                    },
+                    x: {
+                        title: {
+                            display: true,
+                            text: '时间'
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        position: 'top'
+                    },
+                    tooltip: {
+                        mode: 'index',
+                        intersect: false
+                    }
+                }
+            }
+        });
+    }
+
+    // 模拟器相关功能
+    function initSimulator() {
+        const intervalSlider = document.getElementById('simulationInterval');
+        const intervalValue = document.getElementById('intervalValue');
+        const startButton = document.getElementById('startSimulation');
+        const stopButton = document.getElementById('stopSimulation');
+
+        // 显示当前滑块值
+        intervalSlider.addEventListener('input', function () {
+            intervalValue.textContent = this.value + '秒';
+        });
+
+        // 模拟开始按钮
+        startButton.addEventListener('click', function () {
+            this.disabled = true;
+            stopButton.disabled = false;
+
+            // 更新模拟状态
+            document.querySelector('.alert-info p').textContent = '正在模拟传感器数据...';
+            document.querySelector('.alert-info').className = 'alert alert-success';
+
+            // 实际项目中，这里会启动WebSocket连接或AJAX定时请求
+            alert('模拟已开始');
+        });
+
+        // 模拟停止按钮
+        stopButton.addEventListener('click', function () {
+            this.disabled = true;
+            startButton.disabled = false;
+
+            // 更新模拟状态
+            document.querySelector('.alert-success p').textContent = '模拟已停止';
+            document.querySelector('.alert-success').className = 'alert alert-info';
+
+            // 实际项目中，这里会关闭WebSocket连接或停止AJAX定时请求
+            alert('模拟已停止');
+        });
+    }
+
+    // 页面加载时初始化
+    document.addEventListener('DOMContentLoaded', function () {
+        // 初始化图表
+        initSensorActivityChart();
+
+        // 当传感器详情模态框显示时初始化历史图表
+        document.getElementById('sensorDetailsModal').addEventListener('shown.bs.modal', function () {
+            initSensorHistoryChart();
+        });
+
+        // 初始化模拟器
+        initSimulator();
+    });
+</script>
+{% endblock %}

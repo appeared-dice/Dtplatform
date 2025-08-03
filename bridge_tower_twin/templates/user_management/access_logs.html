@@ -1,0 +1,260 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}访问日志 - 桥塔节段温度场数字孪生平台{% endblock %}
+
+{% block extra_css %}
+<style>
+    .log-table th, .log-table td {
+        font-size: 0.9rem;
+    }
+
+    .log-filter {
+        background-color: #f8f9fa;
+        padding: 15px;
+        border-radius: 5px;
+        margin-bottom: 20px;
+    }
+
+    .log-action {
+        display: inline-block;
+        padding: 0.25rem 0.5rem;
+        border-radius: 0.25rem;
+    }
+
+    .action-login {
+        background-color: #d1e7dd;
+        color: #0f5132;
+    }
+
+    .action-logout {
+        background-color: #f8d7da;
+        color: #842029;
+    }
+
+    .action-create {
+        background-color: #cff4fc;
+        color: #055160;
+    }
+
+    .action-update {
+        background-color: #fff3cd;
+        color: #664d03;
+    }
+
+    .action-delete {
+        background-color: #f8d7da;
+        color: #842029;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid p-4">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0"><i class="bi bi-file-earmark-text"></i> 用户访问日志</h4>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="bi bi-funnel"></i> 日志筛选</h5>
+                </div>
+                <div class="card-body">
+                    <form id="log-filter-form">
+                        <div class="mb-3">
+                            <label class="form-label">日期范围</label>
+                            <div class="input-group mb-2">
+                                <span class="input-group-text"><i class="bi bi-calendar3"></i></span>
+                                <input type="date" class="form-control" id="start-date">
+                            </div>
+                            <div class="input-group">
+                                <span class="input-group-text"><i class="bi bi-calendar3"></i></span>
+                                <input type="date" class="form-control" id="end-date">
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">用户</label>
+                            <select class="form-select" id="user-filter">
+                                <option value="">所有用户</option>
+                                {% for user_obj in users %}
+                                <option value="{{ user_obj.id }}">{{ user_obj.username }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">操作类型</label>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="login" id="check-login" checked>
+                                <label class="form-check-label" for="check-login">
+                                    登录/登出
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="user" id="check-user" checked>
+                                <label class="form-check-label" for="check-user">
+                                    用户管理
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="data" id="check-data" checked>
+                                <label class="form-check-label" for="check-data">
+                                    数据操作
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" value="sensor" id="check-sensor" checked>
+                                <label class="form-check-label" for="check-sensor">
+                                    传感器管理
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button type="button" class="btn btn-primary" id="apply-filter">
+                                <i class="bi bi-funnel"></i> 应用筛选
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" id="reset-filter">
+                                <i class="bi bi-arrow-counterclockwise"></i> 重置
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-9">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-list-ul"></i> 日志列表</h5>
+                    <button class="btn btn-sm btn-outline-primary" id="export-logs">
+                        <i class="bi bi-download"></i> 导出日志
+                    </button>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover log-table">
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>用户</th>
+                                <th>时间</th>
+                                <th>操作</th>
+                                <th>IP地址</th>
+                                <th>用户代理</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {% for log in logs %}
+                            <tr>
+                                <td>{{ log.id }}</td>
+                                <td>{{ log.user.username }}</td>
+                                <td>{{ log.timestamp|date:"Y-m-d H:i:s" }}</td>
+                                <td>
+                                    {% if '登录' in log.action %}
+                                    <span class="log-action action-login">{{ log.action }}</span>
+                                    {% elif '登出' in log.action %}
+                                    <span class="log-action action-logout">{{ log.action }}</span>
+                                    {% elif '创建' in log.action %}
+                                    <span class="log-action action-create">{{ log.action }}</span>
+                                    {% elif '删除' in log.action %}
+                                    <span class="log-action action-delete">{{ log.action }}</span>
+                                    {% else %}
+                                    <span class="log-action action-update">{{ log.action }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ log.ip_address }}</td>
+                                <td class="text-truncate" style="max-width: 200px;">{{ log.user_agent }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="6" class="text-center">暂无日志记录</td>
+                            </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <nav>
+                        <ul class="pagination justify-content-center">
+                            <li class="page-item disabled">
+                                <a class="page-link" href="#" tabindex="-1">上一页</a>
+                            </li>
+                            <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                            <li class="page-item"><a class="page-link" href="#">2</a></li>
+                            <li class="page-item"><a class="page-link" href="#">3</a></li>
+                            <li class="page-item">
+                                <a class="page-link" href="#">下一页</a>
+                            </li>
+                        </ul>
+                    </nav>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // 设置初始日期范围（过去30天）
+        const today = new Date();
+        const thirtyDaysAgo = new Date(today);
+        thirtyDaysAgo.setDate(today.getDate() - 30);
+
+        document.getElementById('start-date').value = thirtyDaysAgo.toISOString().split('T')[0];
+        document.getElementById('end-date').value = today.toISOString().split('T')[0];
+
+        // 应用筛选按钮
+        document.getElementById('apply-filter').addEventListener('click', function () {
+            // 这里实际项目中会发送AJAX请求获取筛选后的日志
+            alert('筛选功能待实现');
+        });
+
+        // 重置筛选按钮
+        document.getElementById('reset-filter').addEventListener('click', function () {
+            document.getElementById('log-filter-form').reset();
+            document.getElementById('start-date').value = thirtyDaysAgo.toISOString().split('T')[0];
+            document.getElementById('end-date').value = today.toISOString().split('T')[0];
+        });
+
+        // 导出日志按钮
+        document.getElementById('export-logs').addEventListener('click', function () {
+            const startDate = document.getElementById('start-date').value;
+            const endDate = document.getElementById('end-date').value;
+            const userFilter = document.getElementById('user-filter').value;
+
+            // 构建导出URL
+            let url = '/user/export_logs/?start_date=' + encodeURIComponent(startDate) + '&end_date=' + encodeURIComponent(endDate);
+
+            if (userFilter) {
+                url += '&user_id=' + encodeURIComponent(userFilter);
+            }
+
+            // 收集选中的操作类型
+            const actionTypes = [];
+            if (document.getElementById('check-login').checked) actionTypes.push('login');
+            if (document.getElementById('check-user').checked) actionTypes.push('user');
+            if (document.getElementById('check-data').checked) actionTypes.push('data');
+            if (document.getElementById('check-sensor').checked) actionTypes.push('sensor');
+
+            if (actionTypes.length > 0) {
+                url += '&action_types=' + encodeURIComponent(actionTypes.join(','));
+            }
+
+            // 实际项目中这里会跳转到导出URL
+            alert('导出URL: ' + url);
+        });
+    });
+</script>
+{% endblock %}

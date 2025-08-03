@@ -1,0 +1,244 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}用户管理 - 桥塔节段温度场数字孪生平台{% endblock %}
+
+{% block content %}
+<div class="container-fluid p-4">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0"><i class="bi bi-people"></i> 用户管理</h4>
+                    <a href="{% url 'user_register' %}" class="btn btn-light">
+                        <i class="bi bi-person-plus"></i> 添加新用户
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h5 class="card-title">总用户数</h5>
+                    <p class="display-4">{{ users.count }}</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h5 class="card-title">管理员</h5>
+                    <p class="display-4 text-primary">
+                        {% with staff_count=0 %}
+                        {% for user_obj in users %}
+                        {% if user_obj.is_staff %}
+                        {% with staff_count=staff_count|add:1 %}{% endwith %}
+                        {% endif %}
+                        {% endfor %}
+                        {{ staff_count }}
+                        {% endwith %}
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h5 class="card-title">当前在线</h5>
+                    <p class="display-4 text-success">3</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <h5 class="card-title">停用账户</h5>
+                    <p class="display-4 text-danger">
+                        {% with inactive_count=0 %}
+                        {% for user_obj in users %}
+                        {% if not user_obj.is_active %}
+                        {% with inactive_count=inactive_count|add:1 %}{% endwith %}
+                        {% endif %}
+                        {% endfor %}
+                        {{ inactive_count }}
+                        {% endwith %}
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-list-ul"></i> 用户列表</h5>
+                    <div class="input-group" style="width: 300px;">
+                        <input type="text" class="form-control" placeholder="搜索用户...">
+                        <button class="btn btn-outline-secondary" type="button">
+                            <i class="bi bi-search"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    {% if messages %}
+                    <div class="messages mb-4">
+                        {% for message in messages %}
+                        <div class="alert alert-{{ message.tags }}">
+                            {{ message }}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>用户名</th>
+                                <th>姓名</th>
+                                <th>电子邮箱</th>
+                                <th>角色</th>
+                                <th>部门</th>
+                                <th>状态</th>
+                                <th>管理员</th>
+                                <th>上次登录时间</th>
+                                <th>操作</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {% for user_obj in users %}
+                            <tr>
+                                <td>{{ user_obj.id }}</td>
+                                <td>{{ user_obj.username }}</td>
+                                <td>{{ user_obj.first_name }} {{ user_obj.last_name }}</td>
+                                <td>{{ user_obj.email }}</td>
+                                <td>{{ user_obj.profile.get_role_display }}</td>
+                                <td>{{ user_obj.profile.department }}</td>
+                                <td>
+                                    {% if user_obj.is_active %}
+                                    <span class="badge bg-success">启用</span>
+                                    {% else %}
+                                    <span class="badge bg-danger">停用</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if user_obj.is_staff %}
+                                    <span class="badge bg-info">是</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary">否</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ user_obj.last_login|date:"Y-m-d H:i"|default:"从未登录" }}</td>
+                                <td>
+                                    <div class="dropdown">
+                                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                            操作
+                                        </button>
+                                        <ul class="dropdown-menu">
+                                            {% if user_obj.is_active %}
+                                            <li><a class="dropdown-item user-action" href="#" data-user-id="{{ user_obj.id }}" data-action="deactivate">停用</a>
+                                            </li>
+                                            {% else %}
+                                            <li><a class="dropdown-item user-action" href="#" data-user-id="{{ user_obj.id }}" data-action="activate">启用</a>
+                                            </li>
+                                            {% endif %}
+
+                                            {% if user_obj.is_staff %}
+                                            <li><a class="dropdown-item user-action" href="#" data-user-id="{{ user_obj.id }}"
+                                                   data-action="remove_admin">移除管理员</a></li>
+                                            {% else %}
+                                            <li><a class="dropdown-item user-action" href="#" data-user-id="{{ user_obj.id }}"
+                                                   data-action="set_admin">设为管理员</a></li>
+                                            {% endif %}
+                                            <li>
+                                                <hr class="dropdown-divider">
+                                            </li>
+                                            <li><a class="dropdown-item user-action text-danger" href="#" data-user-id="{{ user_obj.id }}" data-action="delete">删除用户</a>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="10" class="text-center">暂无用户数据</td>
+                            </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // 用户操作处理
+        const userActions = document.querySelectorAll('.user-action');
+        userActions.forEach(action => {
+            action.addEventListener('click', function (e) {
+                e.preventDefault();
+
+                const userId = this.dataset.userId;
+                const actionType = this.dataset.action;
+                let confirmMessage = '';
+
+                switch (actionType) {
+                    case 'deactivate':
+                        confirmMessage = '确定要停用该用户吗？';
+                        break;
+                    case 'activate':
+                        confirmMessage = '确定要启用该用户吗？';
+                        break;
+                    case 'delete':
+                        confirmMessage = '确定要删除该用户吗？此操作不可恢复！';
+                        break;
+                    case 'set_admin':
+                        confirmMessage = '确定要将该用户设为管理员吗？';
+                        break;
+                    case 'remove_admin':
+                        confirmMessage = '确定要移除该用户的管理员权限吗？';
+                        break;
+                    default:
+                        confirmMessage = '确定要执行此操作吗？';
+                }
+
+                if (confirm(confirmMessage)) {
+                    fetch('{% url "user_action" %}', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-CSRFToken': '{{ csrf_token }}'
+                        },
+                        body: JSON.stringify({
+                            user_id: userId,
+                            action: actionType
+                        })
+                    })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                alert(data.message);
+                                window.location.reload();
+                            } else {
+                                alert('操作失败: ' + data.error);
+                            }
+                        })
+                        .catch(error => {
+                            alert('请求出错: ' + error);
+                        });
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}
